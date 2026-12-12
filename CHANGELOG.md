@@ -2,6 +2,19 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · [SemVer](https://semver.org/spec/v2.0.0.html)
 
+## [3.0.0] - 2026-12-12
+
+### Added
+- Optional Smart Assist in Auto mode lets macOS manage the fans until extra cooling is needed and returns control after temperatures settle.
+- The menu bar panel shows which controller is active and when control is changing hands.
+
+### Changed
+- The overview shows each fan’s measured RPM and the last minute of temperature samples, including readings collected with the panel closed. Smart Assist keeps the curve controls collapsed until you expand them.
+- The CPU overview shows the average core temperature. Thermal protection still uses the hottest reading.
+
+### Fixed
+- Display sleep stops the automatic control timer until wake. Switching modes cancels pending manual slider changes.
+
 ## [2.4.0] - 2026-11-11
 
 ### Added
