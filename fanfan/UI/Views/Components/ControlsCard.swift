@@ -26,7 +26,8 @@ struct ControlsSnapshot: Equatable {
     var fanMaxSpeeds: [Int]
     var unifiedMinRPM: Int
     var unifiedMaxRPM: Int
-    var statusMessage: String
+    var phase: FanControlPhase
+    var smartAssist: Bool
     var applyDidFail: Bool
 
     func minRPM(atFan index: Int) -> Int {
@@ -44,6 +45,59 @@ struct ControlsSnapshot: Equatable {
     }
 }
 
+/// Keep the selected mode separate from the last acknowledged hardware state.
+struct FanControlStatusRow: View {
+    let mode: ControlMode
+    let phase: FanControlPhase
+    let failed: Bool
+    @Binding var assist: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var status: some View {
+        HStack(spacing: 5) {
+            if phase == .takingOver || phase == .releasing {
+                ProgressView().controlSize(.mini).accessibilityHidden(true)
+            }
+            Text(NSLocalizedString("controls.phase." + phase.rawValue, comment: ""))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Theme.text2)
+                .contentTransition(.opacity)
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: phase)
+    }
+
+    private var toggle: some View {
+        Toggle(isOn: $assist) {
+            Text(NSLocalizedString("settings.smart_assist", comment: ""))
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(Theme.text1)
+        }
+        .toggleStyle(.switch)
+        .tint(Theme.sliderTint(scheme))
+        .controlSize(.small)
+        .help(NSLocalizedString("settings.smart_assist_desc", comment: ""))
+    }
+
+    @ViewBuilder var body: some View {
+        if mode == .automatic {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    toggle.fixedSize()
+                    Spacer(minLength: 0)
+                    if !failed { status.fixedSize() }
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    toggle
+                    if !failed { status }
+                }
+            }
+        } else if !failed && (phase == .releasing || phase == .takingOver) {
+            status
+        }
+    }
+}
+
 struct ControlsCard: View, Equatable {
     /// Read-side state. Equality on this drives SwiftUI's input dedup. / 中文：读侧状态。SwiftUI 的输入去重以它的相等性为准。
     let snapshot: ControlsSnapshot
@@ -58,6 +112,8 @@ struct ControlsCard: View, Equatable {
 
     @Environment(\.colorScheme) private var scheme
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var curveExpanded = false
     @State private var manualDraft: Double?
     @State private var manualApplyTask: Task<Void, Never>?
     @State private var perFanDraft: [Int: Double] = [:]
@@ -88,6 +144,10 @@ struct ControlsCard: View, Equatable {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
+            FanControlStatusRow(
+                mode: displayedMode, phase: snapshot.phase, failed: snapshot.applyDidFail,
+                assist: Binding(get: { snapshot.smartAssist }, set: viewModel.setSmartAssist)
+            )
 
             Group {
                 if displayedMode == .automatic {
@@ -114,7 +174,9 @@ struct ControlsCard: View, Equatable {
             withAnimation(.snappy) { selectedMode = newMode }
         }
         .onChange(of: selectedMode) { _, newMode in
+            cancelPendingSliderApplies()
             displayedMode = newMode
+            guard !reduceMotion else { sectionOpacity = 1; return }
             sectionOpacity = 0
             // Fade in on the next runloop, after the new layout has been committed. / 中文：下一轮事件循环再淡入，确保新布局已先提交。
             DispatchQueue.main.async {
@@ -124,6 +186,7 @@ struct ControlsCard: View, Equatable {
         .onChange(of: snapshot.activeStrategyID) { _, newID in
             withAnimation(.snappy) { selectedStrategyID = newID }
         }
+        .onChange(of: snapshot.perFanManualControl) { _, _ in cancelPendingSliderApplies() }
         .onDisappear(perform: cancelPendingSliderApplies)
     }
 
@@ -155,9 +218,7 @@ struct ControlsCard: View, Equatable {
                 set: { newMode in
                     guard newMode != selectedMode else { return }
                     withAnimation(.snappy) { selectedMode = newMode }
-                    DispatchQueue.main.async {
-                        viewModel.setControlMode(newMode)
-                    }
+                    viewModel.setControlMode(newMode)
                 }
             )) {
                 Text(NSLocalizedString("popover.mode.manual", comment: "")).tag(ControlMode.manual)
@@ -201,8 +262,39 @@ struct ControlsCard: View, Equatable {
     private var autoSliders: some View {
         VStack(alignment: .leading, spacing: 8) {
             strategyPicker
+            if snapshot.smartAssist {
+                Button {
+                    curveExpanded.toggle()
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(NSLocalizedString("controls.assist_curve", comment: ""))
+                            .foregroundStyle(Theme.text1)
+                        Spacer(minLength: 4)
+                        if !curveExpanded {
+                            Text(String(format: "%.0f°C · %d rpm", snapshot.autoThreshold, snapshot.autoMaxSpeed))
+                                .font(Theme.num(11, weight: .medium))
+                                .foregroundStyle(Theme.text2)
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(Theme.text2)
+                            .rotationEffect(.degrees(curveExpanded ? 90 : 0))
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: curveExpanded)
+                    }
+                    .font(.system(size: 11.5, weight: .medium))
+                    .frame(minHeight: 20)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(NSLocalizedString("controls.assist_curve_help", comment: ""))
+            }
+            if !snapshot.smartAssist || curveExpanded { curveSliders }
+        }
+    }
+
+    private var curveSliders: some View {
+        VStack(alignment: .leading, spacing: 8) {
             // Slider values follow the chosen strategy, so they glide with it. / 中文：滑杆数值随所选策略变化，因此一起平滑过渡。
-            Group {
             LabeledSlider(
                 label: NSLocalizedString("popover.threshold", comment: ""),
                 value: Binding(
@@ -223,9 +315,8 @@ struct ControlsCard: View, Equatable {
                 step: 50,
                 format: { "\(Int($0.rounded())) rpm" }
             )
-            }
-            .animation(.snappy, value: selectedStrategyID)
         }
+        .animation(reduceMotion ? nil : .snappy, value: selectedStrategyID)
     }
 
     /// Strategies are shown as a native segmented control, so every option is visible at once. / 中文：策略以原生分段控件展示，所有选项一览无余。
@@ -319,6 +410,7 @@ struct ControlsCard: View, Equatable {
                         .foregroundStyle(Theme.text1)
                 }
                 .toggleStyle(.switch)
+                .tint(Theme.sliderTint(scheme))
                 .controlSize(.small)
             }
 

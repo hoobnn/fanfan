@@ -39,8 +39,10 @@
 "settings.protection_max_desc" = "超過 85°C 時風扇可突破你設定的最高轉速，最多到硬體上限的這個比例（95°C 時達到）";
 "settings.notifications" = "通知";
 "settings.notifications_desc" = "發生高溫事件時顯示警示";
-"settings.auto_mode_switching" = "自動切換模式";
-"settings.auto_mode_switching_desc" = "每次高溫觸發一次，之後可切回手動；達到 90°C 時，即使關閉此項也會觸發";
+"settings.smart_assist" = "智慧輔助";
+"settings.smart_assist_desc" = "僅用於自動模式。平時由系統調速，需要加強散熱時由 FanFan 接管。";
+"settings.auto_mode_switching" = "手動模式過熱時切回自動";
+"settings.auto_mode_switching_desc" = "超過警報溫度時切換一次。即使關閉，達到 90°C 也會切換。";
 
 /* 顯示模式選項 */
 "settings.display_mode.none" = "無";
@@ -148,6 +150,8 @@
 "sensors.fan" = "風扇";
 "sensors.show_all" = "顯示全部 %d 個";
 "sensors.show_less" = "收合";
+"metric.cpu_average" = "CPU 平均";
+"metric.cpu_average.help" = "可用 CPU 溫度感測器讀數的平均值";
 "metric.hottest_core.help" = "最熱核心溫度";
 
 /* 溫度狀態 */
@@ -162,6 +166,12 @@
 "alert.high_temp.title" = "高溫警示";
 "alert.high_temp.subtitle" = "最高溫度：%.0f°C";
 "alert.high_temp.message" = "建議切換為自動風扇控制，或檢查您的系統。";
+"controls.assist_curve" = "接管後使用的曲線";
+"controls.assist_curve_help" = "通常需平滑溫度達到 70°C 並持續 6 秒，且每個風扇都需要提速。起轉溫度只影響接管後的曲線。";
+"controls.phase.system" = "系統調速中";
+"controls.phase.takingOver" = "正在接管…";
+"controls.phase.active" = "FanFan 調速中";
+"controls.phase.releasing" = "正在交還系統…";
 "controls.apply_failed" = "無法套用風扇設定，請檢查輔助程式後再試一次。";
 
 /* App */
@@ -170,8 +180,7 @@
 
 /* 主卡片：單位保留英文，更符合等寬數字風格 */
 "hero.max_temp" = "最高溫度";
-"hero.unit.load" = "% load";
-"hero.unit.battery" = "% bat";
+"hero.battery_power" = "電池充放電功率 %.1f W";
 
 /* 溫度曲線 */
 "curve.title" = "溫度 · 60 秒";

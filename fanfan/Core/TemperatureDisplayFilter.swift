@@ -18,8 +18,7 @@ import Foundation
 /// 2. integer rounding with `roundingHysteresis`, so a value hovering at a / 中文：2. 带 `roundingHysteresis` 回差的取整，
 ///    rounding boundary does not flicker between two numbers. / 中文：避免在取整边界附近来回跳。
 ///
-/// Because a group's headline is the max of its rows, the overview number and / 中文：组的标题值就是各行最大值，
-/// the sensor page header come out identical by construction. / 中文：因此概览与传感器页标题在定义上相等。
+/// Sensor section headers use the maximum of their filtered rows.
 struct TemperatureDisplayFilter {
     static let roundingHysteresis = 0.3
 

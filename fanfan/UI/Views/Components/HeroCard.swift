@@ -11,11 +11,10 @@ import SwiftUI
 struct HeroCardMetrics: Equatable {
     var maxTemperature: Double
     var currentFanSpeed: Int
-    var minRPM: Int
+    var measuredRPM: [Int?]
     var maxRPM: Int
     var hasBattery: Bool
-    var batteryPowerWatts: Double?
-    var batteryPercentage: Int
+    var batteryInfo: BatteryInfo
 }
 
 struct HeroCard: View {
@@ -30,12 +29,6 @@ struct HeroCard: View {
     private var maxTemp: Double { metrics.maxTemperature }
     private var level: TemperatureLevel? { TemperatureLevel.of(maxTemp) }
     private var accent: Color { Theme.accent(for: level, scheme: scheme) }
-
-    private var loadPct: Int {
-        let span = Swift.max(1, metrics.maxRPM - metrics.minRPM)
-        let n = Double(metrics.currentFanSpeed - metrics.minRPM) / Double(span)
-        return Int((Swift.max(0, Swift.min(1, n)) * 100).rounded())
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -75,7 +68,7 @@ struct HeroCard: View {
                         bladeCount: bladeCount,
                         accent: accent
                     )
-                    .frame(width: 80, height: 80)
+                    .frame(width: 68, height: 68)
                     .background(
                         // Temperature halo — the blade quietly lights its surroundings. / 中文：温度光晕：叶片轻微照亮周围区域。
                         Circle()
@@ -105,20 +98,24 @@ struct HeroCard: View {
             if showsFan || metrics.hasBattery {
                 Divider()
 
-                HStack(spacing: 0) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6),
+                                         count: min(3, max(1, metrics.measuredRPM.count + (metrics.hasBattery ? 1 : 0)))),
+                          spacing: 6) {
                     if showsFan {
-                        stat(value: "\(metrics.currentFanSpeed)", unit: "rpm")
-                        statSeparator
-                        stat(value: "\(loadPct)", unit: NSLocalizedString("hero.unit.load", comment: ""))
-                        if metrics.hasBattery { statSeparator }
+                        ForEach(metrics.measuredRPM.indices, id: \.self) { index in
+                            let name = String(format: NSLocalizedString("fan.number", comment: ""), index + 1)
+                            let reading = metrics.measuredRPM[index].map(String.init) ?? "—"
+                            stat(icon: "fanblades", title: name, value: reading, unit: "rpm")
+                        }
                     }
                     if metrics.hasBattery {
-                        if let w = metrics.batteryPowerWatts {
-                            stat(value: String(format: "%.1f", w), unit: "W")
-                            statSeparator
-                        }
-                        stat(value: "\(metrics.batteryPercentage)",
-                             unit: NSLocalizedString("hero.unit.battery", comment: ""))
+                        let info = metrics.batteryInfo
+                        stat(icon: info.isPluggedIn ? "powerplug" : "battery.75percent",
+                             title: NSLocalizedString("popover.battery", comment: ""),
+                             value: String(info.percentage), unit: "%")
+                            .help(info.powerWatts.map {
+                                String(format: NSLocalizedString("hero.battery_power", comment: ""), $0)
+                            } ?? NSLocalizedString("popover.battery", comment: ""))
                     }
                 }
             }
@@ -127,21 +124,23 @@ struct HeroCard: View {
         .themedCard()
     }
 
-    private func stat(value: String, unit: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 2) {
-            Text(value)
-                .font(Theme.num(12, weight: .semibold))
-                .foregroundStyle(Theme.text1)
-            Text(unit)
+    private func stat(icon: String, title: String, value: String, unit: String) -> some View {
+        VStack(spacing: 3) {
+            Label(title, systemImage: icon)
                 .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(Theme.text3)
+                .foregroundStyle(Theme.text2)
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(value)
+                    .font(Theme.num(12, weight: .semibold))
+                    .foregroundStyle(Theme.text1)
+                    .contentTransition(.numericText())
+                Text(unit)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(Theme.text2)
+            }
         }
-        .frame(maxWidth: .infinity)
-    }
-
-    private var statSeparator: some View {
-        Rectangle()
-            .fill(Theme.separator(scheme))
-            .frame(width: 0.5, height: 9)
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
+        .accessibilityElement(children: .combine)
     }
 }

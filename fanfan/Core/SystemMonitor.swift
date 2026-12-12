@@ -163,6 +163,7 @@ class SystemMonitor: ObservableObject {
     /// Display values: hottest per-key reading after `TemperatureDisplayFilter`. / 中文：显示值：经 `TemperatureDisplayFilter` 处理后逐键读数的最大值。
     @Published var cpuTemperature: Double?
     @Published var gpuTemperature: Double?
+    @Published private(set) var cpuAverageTemperature: Double?
     /// Control values: EMA of the raw hottest reading, fed to `FanController`. / 中文：控制值：原始最高读数的 EMA，供 `FanController` 使用。
     @Published private(set) var controlCpuTemperature: Double?
     @Published private(set) var controlGpuTemperature: Double?
@@ -172,6 +173,10 @@ class SystemMonitor: ObservableObject {
     /// Slow-tier sensors (memory, storage, battery, system, ambient). / 中文：慢速档传感器（内存、存储、电池、系统、环境）。
     @Published var allSensors: [SensorReading] = []
     @Published var fanSpeeds: [Int] = []
+    @Published private(set) var measuredRPM: [Int?] = []
+    let temperatureSamples = PassthroughSubject<(Date, Double), Never>()
+    // Compare against both actual and requested RPM while the system spins up.
+    private(set) var fanDemand: [Int] = []
     @Published var fanMinSpeeds: [Int] = []
     @Published var fanMaxSpeeds: [Int] = []
     @Published var numberOfFans: Int = 0
@@ -590,13 +595,14 @@ class SystemMonitor: ObservableObject {
             let gpuDisplayReadings = self.gpuDisplaySource.update(gpuReadings, isFresh: gpuIsFresh)
             let cpuDisplay = cpuDisplayReadings.values.max()
             let gpuDisplay = gpuDisplayReadings.values.max()
+            let cpuAverageDisplay = Self.cpuAverage(from: cpuDisplayReadings)
             let dieRows: [SensorReading]? = self.sensorScanActive
                 ? self.sensorRows(cpuDisplayReadings, category: .cpu)
                     + self.sensorRows(gpuDisplayReadings, category: .gpu)
                 : nil
 
             let detectedFanCount = self.resolveFanCount(now: now)
-            let (speeds, minSpeeds, maxSpeeds) = self.readFanData(fanCount: detectedFanCount)
+            let (speeds, minSpeeds, maxSpeeds, demand, measured) = self.readFanData(fanCount: detectedFanCount)
             let requiredSourceIsStale: Bool = {
                 (self.lastValidCpuTemperatureTime != nil && !cpuIsFresh) ||
                 (self.lastValidGpuTemperatureTime != nil && !gpuIsFresh)
@@ -627,10 +633,16 @@ class SystemMonitor: ObservableObject {
                 if self.controlGpuTemperature != gpuTemp { self.controlGpuTemperature = gpuTemp }
                 if self.cpuTemperature != cpuDisplay { self.cpuTemperature = cpuDisplay }
                 if self.gpuTemperature != gpuDisplay { self.gpuTemperature = gpuDisplay }
+                if self.cpuAverageTemperature != cpuAverageDisplay {
+                    self.cpuAverageTemperature = cpuAverageDisplay
+                }
                 if let dieRows, self.dieSensors != dieRows { self.dieSensors = dieRows }
                 if self.rawMaxTemperature != currentRawMax { self.rawMaxTemperature = currentRawMax }
                 if rawCpuTemp != nil { self.lastValidCpuTemperatureAt = now }
                 if rawGpuTemp != nil { self.lastValidGpuTemperatureAt = now }
+                if self.measuredRPM != measured { self.measuredRPM = measured }
+                self.temperatureSamples.send((now, max(cpuDisplay ?? 0, gpuDisplay ?? 0)))
+                self.fanDemand = demand
                 if self.fanSpeeds != speeds { self.fanSpeeds = speeds }
                 if self.fanMinSpeeds != minSpeeds { self.fanMinSpeeds = minSpeeds }
                 if self.fanMaxSpeeds != maxSpeeds { self.fanMaxSpeeds = maxSpeeds }
@@ -727,25 +739,27 @@ class SystemMonitor: ObservableObject {
     }
 
     /// Reads actual/target RPM every tick; `Mn` / `Mx` come from [[cachedFanLimits]]. / 中文：每个 tick 读 actual/target RPM；`Mn` / `Mx` 走 [[cachedFanLimits]] 缓存。
-    private func readFanData(fanCount: Int) -> (speeds: [Int], mins: [Int], maxes: [Int]) {
+    private func readFanData(fanCount: Int) -> (speeds: [Int], mins: [Int], maxes: [Int], demand: [Int], measured: [Int?]) {
+        var measured: [Int?] = []
+        var demand: [Int] = []
         var speeds: [Int] = []
         for i in 0..<fanCount {
             let actualKey = String(format: "F%dAc", i)
             let targetKey = String(format: "F%dTg", i)
-            // Try actual speed first, fall back to target if 0 / 中文：先尝试实际转速，为 0 时回退到目标转速
-            if let speed = readSMCFanSpeed(key: actualKey), speed > 0 {
-                speeds.append(validateFanRPM(speed))
-            } else if let target = readSMCFanSpeed(key: targetKey), target > 0 {
-                speeds.append(validateFanRPM(target))
-            } else {
-                // Preserve fan index identity when one read fails; compacting the
-                // array would mislabel every later fan as the preceding one.
-                speeds.append(0)
+            let actual = readSMCFanSpeed(key: actualKey)
+            let target = readSMCFanSpeed(key: targetKey)
+            let reading = actual.flatMap { $0 >= 0 ? validateFanRPM($0) : nil }
+            measured.append(reading)
+            let displayed = reading ?? target ?? 0
+            speeds.append(validateFanRPM(displayed))
+            // An incomplete batch cannot authorize taking over any fan.
+            if let actual, let target, actual >= 0, target >= 0 {
+                demand.append(validateFanRPM(max(actual, target)))
             }
         }
 
         if let cached = cachedFanLimits, cached.count == fanCount {
-            return (speeds, cached.mins, cached.maxes)
+            return (speeds, cached.mins, cached.maxes, demand, measured)
         }
 
         var minSpeeds: [Int] = []
@@ -778,7 +792,7 @@ class SystemMonitor: ObservableObject {
         if allReadsSucceeded {
             cachedFanLimits = (fanCount, minSpeeds, maxSpeeds)
         }
-        return (speeds, minSpeeds, maxSpeeds)
+        return (speeds, minSpeeds, maxSpeeds, demand, measured)
     }
 
     // MARK: - Full Sensor Scan / 中文：完整传感器扫描
@@ -1029,6 +1043,12 @@ class SystemMonitor: ObservableObject {
     /// (which fluctuates in the fractional digits) still counts. / 中文：真实的 40 °C 读数（小数位会抖动）仍会被采纳。
     static func isPlaceholderReading(_ temp: Double) -> Bool {
         abs(temp - 40.0) < 0.001
+    }
+
+    /// Mean of the filtered CPU sensor readings available for display.
+    static func cpuAverage(from readings: [String: Double]) -> Double? {
+        guard !readings.isEmpty else { return nil }
+        return readings.values.reduce(0, +) / Double(readings.count)
     }
 
     private func readCpuReadings() -> [String: Double] {

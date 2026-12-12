@@ -893,3 +893,47 @@ final class FanControlTests: XCTestCase {
         )
     }
 }
+
+@MainActor
+final class SmartAssistTests: XCTestCase {
+    func testSustainedHeatAndCooling() {
+        var assist = SmartAssist()
+        func tick(_ t: Double, _ temp: Double, _ speeds: [Int] = [0, 0]) -> Bool {
+            assist.shouldControl(now: t, temperature: temp, protection: false,
+                                 targets: [2000, 2000], speeds: speeds)
+        }
+        XCTAssertFalse(tick(0, 72))
+        XCTAssertFalse(tick(4, 69))
+        XCTAssertFalse(tick(6, 73))
+        XCTAssertFalse(tick(12, 73, [0, 1900]))
+        XCTAssertFalse(tick(14, 73))
+        XCTAssertTrue(tick(20, 73))
+        XCTAssertTrue(tick(22, 61, [2000, 2000]))
+        XCTAssertTrue(tick(80, 64))
+        XCTAssertTrue(tick(82, 62))
+        XCTAssertTrue(tick(140, 62))
+        XCTAssertFalse(tick(142, 62))
+    }
+
+    func testThermalPressureHandsBackAndRestartsWait() {
+        var assist = SmartAssist()
+        func tick(_ t: Double, _ pressure: ProcessInfo.ThermalState) -> Bool {
+            assist.shouldControl(now: t, temperature: 75, protection: false,
+                                 targets: [3000], speeds: [1000], pressure: pressure)
+        }
+        XCTAssertFalse(tick(0, .nominal))
+        XCTAssertTrue(tick(6, .fair))
+        XCTAssertFalse(tick(7, .serious))
+        XCTAssertFalse(tick(14, .critical))
+        XCTAssertFalse(tick(16, .fair))
+        XCTAssertTrue(tick(22, .fair))
+    }
+
+    func testProtectionSkipsDelayOnlyWhenExtraCoolingIsAvailable() {
+        var assist = SmartAssist()
+        for speeds in [[], [3200], [1000]] {
+            XCTAssertEqual(assist.shouldControl(now: 0, temperature: 64, protection: true,
+                                               targets: [3000], speeds: speeds), speeds == [1000])
+        }
+    }
+}

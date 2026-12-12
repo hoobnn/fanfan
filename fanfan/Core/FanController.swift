@@ -16,7 +16,57 @@ enum ControlMode: String, CaseIterable, Codable {
     case system
 }
 
+/// Keep the decision latched while the first SET waits for firmware (~8 s).
+struct SmartAssist {
+    private var engaged = false
+    private var since: TimeInterval?
+
+    mutating func shouldControl(now: TimeInterval, temperature: Double, protection: Bool,
+                                targets: [Int], speeds: [Int], pressure: ProcessInfo.ThermalState = .nominal) -> Bool {
+        if pressure == .serious || pressure == .critical {
+            self = SmartAssist()
+            return false
+        }
+        if engaged {
+            let cooled = !protection && (temperature <= 62 || targets.allSatisfy { $0 == 0 })
+            if sustained(cooled, now: now, seconds: 60) { self = SmartAssist() }
+        } else {
+            // Require headroom on every fan before replacing the system targets.
+            let addsCooling = !targets.isEmpty && targets.count == speeds.count &&
+                zip(targets, speeds).allSatisfy { $0 >= $1 + 300 }
+            if (protection && addsCooling) || sustained(temperature >= 70 && addsCooling, now: now, seconds: 6) {
+                engaged = true
+                since = nil
+            }
+        }
+        return engaged
+    }
+
+    private mutating func sustained(_ condition: Bool, now: TimeInterval, seconds: TimeInterval) -> Bool {
+        guard condition else { since = nil; return false }
+        guard let since else { self.since = now; return false }
+        return now - since >= seconds
+    }
+}
+
+enum FanControlPhase: String {
+    case system, takingOver, active, releasing
+}
+
 class FanController: ObservableObject {
+    @Published private(set) var phase: FanControlPhase = .system
+    private var assist = SmartAssist()
+    static let assistKey = "smartAssistEnabled"
+    @Published private(set) var assistEnabled = UserDefaults.standard.bool(forKey: FanController.assistKey)
+
+    func setSmartAssist(_ enabled: Bool) {
+        guard enabled != assistEnabled else { return }
+        UserDefaults.standard.set(enabled, forKey: Self.assistKey)
+        assistEnabled = enabled
+        assist = SmartAssist()
+        if mode == .automatic, autoControlTimer != nil { updateAutoControl() }
+    }
+
     @Published var mode: ControlMode = .automatic
     /// Unified manual target (single slider / legacy settings). / 中文：Unified 手动 目标 (single 滑杆 / legacy 设置).
     @Published var manualSpeed: Int = 2000
@@ -125,10 +175,10 @@ class FanController: ObservableObject {
     /// 附近徘徊时风扇反复启停。
     private var floorTargetSince: Date?
     private static let stopDelaySeconds: TimeInterval = 30
-    private var temperatureFailsafeRestorePending = false
-    private var temperatureFailsafeRestoreRequired = false
-    private var temperatureFailsafeRetryCount = 0
-    private var nextTemperatureFailsafeRetryAt: Date?
+    private var autoReleasePending = false
+    private var autoReleaseRequired = false
+    private var autoReleaseRetryCount = 0
+    private var nextAutoReleaseRetryAt: Date?
     private var reapplyGeneration = 0
     private var commandGeneration = 0
     private var systemRestoreRetryCount = 0
@@ -383,7 +433,7 @@ class FanController: ObservableObject {
         commandGeneration &+= 1
         systemRestoreRetryCount = 0
         pendingFanTargets = nil
-        resetTemperatureFailsafeRestoreState()
+        resetAutoReleaseState()
         // Bumping the generation retires every in-flight result, so the status / 中文：递增 generation 会作废所有在途结果，
         // it produced is stale too. Clear it here rather than waiting for the / 中文：它留下的状态同样过期。在这里立即清除，
         // new command to land: switching *into* automatic writes no status until / 中文：而不是等新命令返回——切到自动模式在守护进程
@@ -441,7 +491,8 @@ class FanController: ObservableObject {
         // AUTO is a write barrier: no target computed before this request may be
         // dispatched after it and silently re-enter manual mode.
         pendingFanTargets = nil
-        if completion == nil { resetTemperatureFailsafeRestoreState() }
+        assist = SmartAssist()
+        if completion == nil { resetAutoReleaseState() }
         reapplyGeneration &+= 1
         commandGeneration &+= 1
         let generation = commandGeneration
@@ -456,6 +507,7 @@ class FanController: ObservableObject {
             return
         }
 
+        phase = .releasing
         smcQueue.async { [weak self] in
             guard let self = self else { return }
             var allSuccess = true
@@ -467,6 +519,7 @@ class FanController: ObservableObject {
             DispatchQueue.main.async {
                 guard generation == self.commandGeneration else { return }
                 if allSuccess {
+                    if self.phase == .releasing { self.phase = .system }
                     self.systemRestoreRetryCount = 0
                     self.isControlEnabled = false
                     self.applyDidFail = false
@@ -509,7 +562,7 @@ class FanController: ObservableObject {
     func restoreAutomaticControlSync() {
         systemRestoreRetryCount = 0
         pendingFanTargets = nil
-        resetTemperatureFailsafeRestoreState()
+        resetAutoReleaseState()
         reapplyGeneration &+= 1
         commandGeneration &+= 1
         guard let monitor = systemMonitor else { return }
@@ -574,6 +627,7 @@ class FanController: ObservableObject {
 
         // A write (possibly the ~8 s unlock) is already running — remember only / 中文：已有写入在途（可能是约 8 秒解锁）——只记住
         // the latest target and apply it when that one finishes. / 中文：最新目标，待其完成后再应用。
+        if phase != .active && phase != .takingOver { phase = .takingOver }
         if smcWriteInFlight {
             pendingFanTargets = targets
             return
@@ -598,6 +652,7 @@ class FanController: ObservableObject {
                 if generation == self.commandGeneration {
                     if allSuccess {
                         let parts = targets.enumerated().map { "F\($0.offset): \($0.element)" }.joined(separator: ", ")
+                        if self.phase != .active { self.phase = .active }
                         self.isControlEnabled = true
                         self.lastAppliedSpeed = targets.max() ?? self.lastAppliedSpeed
                         self.lastSpeedChangeTime = Date()
@@ -667,6 +722,7 @@ class FanController: ObservableObject {
                     if !success {
                         self.isControlEnabled = false
                         self.stopControlLease()
+                        self.assist = SmartAssist()
                         self.lastAppliedSpeed = Self.unappliedSpeed
                         self.lastWriteSuccess = false
                         self.applyDidFail = true
@@ -691,11 +747,11 @@ class FanController: ObservableObject {
         leasePingInFlight = false
     }
 
-    private func resetTemperatureFailsafeRestoreState() {
-        temperatureFailsafeRestorePending = false
-        temperatureFailsafeRestoreRequired = false
-        temperatureFailsafeRetryCount = 0
-        nextTemperatureFailsafeRetryAt = nil
+    private func resetAutoReleaseState() {
+        autoReleasePending = false
+        autoReleaseRequired = false
+        autoReleaseRetryCount = 0
+        nextAutoReleaseRetryAt = nil
     }
 
     func startAutoControl() {
@@ -723,41 +779,45 @@ class FanController: ObservableObject {
     func stopAutoControl() {
         autoControlTimer?.invalidate()
         autoControlTimer = nil
+        assist = SmartAssist()
         thermalProtectionCeiling = nil
+    }
+
+    // Block new SETs until AUTO succeeds, even if demand returns during a retry.
+    private func releaseAutoControl() {
+        assist = SmartAssist()
+        thermalProtectionCeiling = nil
+        if isControlEnabled || smcWriteInFlight { autoReleaseRequired = true }
+        guard autoReleaseRequired,
+              !autoReleasePending else { return }
+        if let nextAutoReleaseRetryAt,
+           Date() < nextAutoReleaseRetryAt {
+            return
+        }
+        autoReleasePending = true
+        restoreAutomaticControl { [weak self] success in
+            guard let self else { return }
+            self.autoReleasePending = false
+            if success {
+                self.autoReleaseRequired = false
+                self.autoReleaseRetryCount = 0
+                self.nextAutoReleaseRetryAt = nil
+            } else {
+                self.autoReleaseRequired = true
+                self.autoReleaseRetryCount += 1
+                let delay = min(30.0, pow(2.0, Double(self.autoReleaseRetryCount)))
+                self.nextAutoReleaseRetryAt = Date().addingTimeInterval(delay)
+            }
+        }
     }
 
     private func updateAutoControl() {
         guard mode == .automatic, let monitor = systemMonitor else { return }
 
-        guard monitor.temperatureIsFresh() else {
-            if isControlEnabled { temperatureFailsafeRestoreRequired = true }
-            guard temperatureFailsafeRestoreRequired,
-                  !temperatureFailsafeRestorePending else { return }
-            if let nextTemperatureFailsafeRetryAt,
-               Date() < nextTemperatureFailsafeRetryAt {
-                return
-            }
-            temperatureFailsafeRestorePending = true
-            statusMessage = "Temperature data stale — restoring system control"
-            restoreAutomaticControl { [weak self] success in
-                guard let self else { return }
-                self.temperatureFailsafeRestorePending = false
-                if success {
-                    self.temperatureFailsafeRestoreRequired = false
-                    self.temperatureFailsafeRetryCount = 0
-                    self.nextTemperatureFailsafeRetryAt = nil
-                } else {
-                    self.temperatureFailsafeRestoreRequired = true
-                    self.temperatureFailsafeRetryCount += 1
-                    let delay = min(30.0, pow(2.0, Double(self.temperatureFailsafeRetryCount)))
-                    self.nextTemperatureFailsafeRetryAt = Date().addingTimeInterval(delay)
-                }
-            }
+        guard !autoReleaseRequired, monitor.temperatureIsFresh() else {
+            releaseAutoControl()
             return
         }
-        temperatureFailsafeRestoreRequired = false
-        temperatureFailsafeRetryCount = 0
-        nextTemperatureFailsafeRetryAt = nil
 
         let rawTemp = max(
             monitor.controlCpuTemperature ?? 0,
@@ -804,15 +864,6 @@ class FanController: ObservableObject {
         let rawTarget = min(Double(autoCeiling), baseSpeed + loadAdjustment)
         let unifiedTarget = Int(max(Double(autoFloor), rawTarget))
 
-        if !isControlEnabled {
-            // Re-engage after firmware was running the fan (e.g., post screen-sleep / 中文：固件接管过风扇后（如屏幕息屏唤醒）重新接管时，
-            // restoreAutomaticControl). Re-seed from the real RPM so the hysteresis / 中文：用真实转速重新 seed，让滞回基于风扇当前状态，
-            // check tracks the fan's current state, not a stale Swift target that / 中文：而不是接管前那个可能恰好等于新曲线目标的过期值——
-            // could equal the new curve target and block the re-engagement write. / 中文：否则下次写入会被滞回挡住。
-            lastAppliedSpeed = monitor.fanSpeeds.max() ?? 0
-            enableManualMode()
-        }
-
         // Build per-fan targets / 中文：Build per-风扇 目标s
         var targets: [Int] = []
         for i in 0..<monitor.numberOfFans {
@@ -826,6 +877,25 @@ class FanController: ObservableObject {
             ))
         }
 
+        if assistEnabled && !assist.shouldControl(
+            now: ProcessInfo.processInfo.systemUptime, temperature: currentTemp,
+            protection: safetyTemperature >= Self.protectionOnsetTemperature,
+            targets: targets, speeds: monitor.fanDemand, pressure: ProcessInfo.processInfo.thermalState
+        ) {
+            thermalProtectionCeiling = nil
+            if isControlEnabled || smcWriteInFlight { releaseAutoControl() }
+            return
+        }
+
+        if !isControlEnabled {
+            // Re-engage after firmware was running the fan (e.g., post screen-sleep / 中文：固件接管过风扇后（如屏幕息屏唤醒）重新接管时，
+            // restoreAutomaticControl). Re-seed from the real RPM so the hysteresis / 中文：用真实转速重新 seed，让滞回基于风扇当前状态，
+            // check tracks the fan's current state, not a stale Swift target that / 中文：而不是接管前那个可能恰好等于新曲线目标的过期值——
+            // could equal the new curve target and block the re-engagement write. / 中文：否则下次写入会被滞回挡住。
+            lastAppliedSpeed = monitor.fanSpeeds.max() ?? 0
+            enableManualMode()
+        }
+
         let representative = targets.max() ?? unifiedTarget
 
         // 5. Apply with hysteresis and minimum hold time / 中文：5. Apply with 滞回 and minimum hold time
@@ -834,8 +904,8 @@ class FanController: ObservableObject {
             ? (requiresEngagement || !lastWriteSuccess || representative != lastAppliedSpeed)
             : (requiresEngagement || shouldApplySpeed(representative))
         if shouldApply {
-            // Ramp transition to avoid sudden noise changes / 中文：使用渐进过渡，避免噪声突然变化。
-            let ramped = isCritical
+            // Start assistance at the requested RPM after the unlock, then ramp normally.
+            let ramped = isCritical || (assistEnabled && !isControlEnabled)
                 ? representative
                 : rampTransition(from: max(0, lastAppliedSpeed), to: representative)
             // Ramping down out of a protection spike walks through RPMs above

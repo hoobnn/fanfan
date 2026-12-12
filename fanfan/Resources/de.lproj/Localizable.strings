@@ -39,8 +39,10 @@
 "settings.protection_max_desc" = "Über 85°C darf der Lüfter deine Höchstdrehzahl überschreiten, bis zu diesem Anteil des Hardware-Maximums (bei 95°C erreicht).";
 "settings.notifications" = "Mitteilungen";
 "settings.notifications_desc" = "Bei hohen Temperaturen warnen";
-"settings.auto_mode_switching" = "Automatisch umschalten";
-"settings.auto_mode_switching_desc" = "Schaltet einmal pro Hitzeereignis um; du kannst zu Manuell zurückkehren. Bei 90°C auch, wenn deaktiviert.";
+"settings.smart_assist" = "Smart Assist";
+"settings.smart_assist_desc" = "Im Automatikmodus regelt macOS die Lüfter. FanFan übernimmt nur bei zusätzlichem Kühlbedarf.";
+"settings.auto_mode_switching" = "Bei Hitze von Manuell auf Automatik wechseln";
+"settings.auto_mode_switching_desc" = "Einmal beim Überschreiten der Warnschwelle. Ab 90 °C auch bei deaktivierter Option.";
 
 /* Display Mode Options */
 "settings.display_mode.none" = "Keine";
@@ -148,6 +150,8 @@
 "sensors.fan" = "Lüfter";
 "sensors.show_all" = "Alle %d anzeigen";
 "sensors.show_less" = "Weniger anzeigen";
+"metric.cpu_average" = "CPU Ø";
+"metric.cpu_average.help" = "Durchschnitt der verfügbaren CPU-Temperatursensoren";
 "metric.hottest_core.help" = "Temperatur des heißesten Kerns";
 
 /* Temperature Status */
@@ -162,6 +166,12 @@
 "alert.high_temp.title" = "Hitzewarnung";
 "alert.high_temp.subtitle" = "Höchste Temperatur: %.0f°C";
 "alert.high_temp.message" = "Wechsle zur automatischen Lüftersteuerung oder überprüfe dein System.";
+"controls.assist_curve" = "Assistenzkurve";
+"controls.assist_curve_help" = "Normalerweise muss die geglättete Temperatur 6 Sekunden lang mindestens 70 °C betragen und jeder Lüfter muss schneller drehen. Der Startwert gilt für die Kurve.";
+"controls.phase.system" = "macOS regelt";
+"controls.phase.takingOver" = "Übernahme…";
+"controls.phase.active" = "FanFan regelt";
+"controls.phase.releasing" = "Übergabe…";
 "controls.apply_failed" = "Die Lüftereinstellung konnte nicht angewendet werden. Prüfe das Hilfsprogramm und versuche es erneut.";
 
 /* App */
@@ -170,8 +180,7 @@
 
 /* Hero Card: units kept in English for the monospace readout style */
 "hero.max_temp" = "MAX. TEMP";
-"hero.unit.load" = "% load";
-"hero.unit.battery" = "% bat";
+"hero.battery_power" = "Akkuleistung %.1f W";
 
 /* Temperature Curve */
 "curve.title" = "TEMPERATUR · 60 S";

@@ -39,8 +39,10 @@
 "settings.protection_max_desc" = "Por encima de 85 °C el ventilador puede superar tu velocidad máxima, hasta esta fracción del máximo del hardware (alcanzada a 95 °C).";
 "settings.notifications" = "Notificaciones";
 "settings.notifications_desc" = "Avisar cuando la temperatura sea alta";
-"settings.auto_mode_switching" = "Cambio automático de modo";
-"settings.auto_mode_switching_desc" = "Cambia una vez por cada episodio de alta temperatura; puedes volver a manual. A 90 °C se activa aunque esté desactivado.";
+"settings.smart_assist" = "Ayuda inteligente";
+"settings.smart_assist_desc" = "En automático, macOS regula los ventiladores. FanFan interviene solo si hace falta más refrigeración.";
+"settings.auto_mode_switching" = "Pasar de manual a automático por calor";
+"settings.auto_mode_switching_desc" = "Cambia una vez al superar la alerta. A 90 °C cambia incluso con esta opción desactivada.";
 
 /* Display Mode Options */
 "settings.display_mode.none" = "Nada";
@@ -148,6 +150,8 @@
 "sensors.fan" = "Ventilador";
 "sensors.show_all" = "Mostrar los %d";
 "sensors.show_less" = "Mostrar menos";
+"metric.cpu_average" = "CPU prom.";
+"metric.cpu_average.help" = "Temperatura media de los sensores de CPU disponibles";
 "metric.hottest_core.help" = "Temperatura del núcleo más caliente";
 
 /* Temperature Status */
@@ -162,6 +166,12 @@
 "alert.high_temp.title" = "Alerta de alta temperatura";
 "alert.high_temp.subtitle" = "Temperatura máxima: %.0f°C";
 "alert.high_temp.message" = "Cambia al control automático de ventiladores o revisa tu sistema.";
+"controls.assist_curve" = "Curva de asistencia";
+"controls.assist_curve_help" = "Normalmente, la temperatura suavizada debe alcanzar 70 °C durante 6 segundos y todos los ventiladores deben necesitar más velocidad. El inicio se aplica a la curva.";
+"controls.phase.system" = "macOS regula";
+"controls.phase.takingOver" = "Activando…";
+"controls.phase.active" = "FanFan regula";
+"controls.phase.releasing" = "Cediendo…";
 "controls.apply_failed" = "No se pudo aplicar el ajuste del ventilador. Revisa el asistente e inténtalo de nuevo.";
 
 /* App */
@@ -170,8 +180,7 @@
 
 /* Hero Card: units stay English to match the monospace readout style */
 "hero.max_temp" = "TEMP MÁX";
-"hero.unit.load" = "% load";
-"hero.unit.battery" = "% bat";
+"hero.battery_power" = "Potencia de la batería %.1f W";
 
 /* Temperature Curve */
 "curve.title" = "TEMPERATURA · 60 S";

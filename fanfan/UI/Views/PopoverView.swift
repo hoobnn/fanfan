@@ -21,8 +21,6 @@ struct PopoverView: View {
     @State private var showingQuitConfirm = false
     @State private var installError: String?
     @State private var selectedTab: Tab? = .overview
-    @State private var tempHistory: [Double] = []
-    @State private var historyTimer: Timer?
     /// Live horizontal scroll offset of the pager, drives the switcher puck. / 中文：分页器的实时横向滚动位置，驱动切换器滑块。
     @State private var pagerOffset: CGFloat = 0
 
@@ -230,8 +228,9 @@ struct PopoverView: View {
             HeroCard(metrics: heroMetrics, showsFan: hasFans)
             curveCard
             HStack(spacing: 5) {
-                MicroMetricCard(label: "CPU", temp: viewModel.cpuTemperature,
-                                help: NSLocalizedString("metric.hottest_core.help", comment: ""))
+                MicroMetricCard(label: NSLocalizedString("metric.cpu_average", comment: ""),
+                                temp: viewModel.cpuAverageTemperature,
+                                help: NSLocalizedString("metric.cpu_average.help", comment: ""))
                 MicroMetricCard(label: "GPU", temp: viewModel.gpuTemperature,
                                 help: NSLocalizedString("metric.hottest_core.help", comment: ""))
                 MicroMetricCard(label: "SSD", temp: ssdTemp)
@@ -266,6 +265,12 @@ struct PopoverView: View {
 
     // MARK: - Curve card / 中文：曲线卡片
 
+    private var historyRange: String {
+        let values = viewModel.temperatureHistory.map { Int($0.1.rounded()) }
+        guard let low = values.min(), let high = values.max() else { return "—" }
+        return low == high ? "\(high)°" : "\(low)° – \(high)°"
+    }
+
     private var curveCard: some View {
         let maxTemperature = viewModel.maxTemperature
         let accent = Theme.accent(for: maxTemperature, scheme: scheme)
@@ -276,11 +281,11 @@ struct PopoverView: View {
                     .tracking(0.4)
                     .foregroundStyle(Theme.text3)
                 Spacer()
-                Text(String(format: "%.0f°", maxTemperature))
+                Text(historyRange)
                     .font(Theme.num(11.5, weight: .semibold))
                     .foregroundStyle(Theme.text1)
             }
-            TempCurveView(samples: tempHistory, accent: accent)
+            TempCurveView(samples: viewModel.temperatureHistory, accent: accent)
                 .frame(height: 38)
         }
         .padding(.horizontal, 12)
@@ -304,6 +309,7 @@ struct PopoverView: View {
                     .foregroundStyle(Theme.text2)
             }
             .toggleStyle(.switch)
+            .tint(Theme.sliderTint(scheme))
             .controlSize(.mini)
 
             Spacer()
@@ -368,11 +374,10 @@ struct PopoverView: View {
         HeroCardMetrics(
             maxTemperature: viewModel.maxTemperature,
             currentFanSpeed: viewModel.currentFanSpeed,
-            minRPM: viewModel.effectiveUnifiedMinRPM,
+            measuredRPM: viewModel.measuredRPM,
             maxRPM: viewModel.effectiveUnifiedMaxRPM,
             hasBattery: battery.hasBattery,
-            batteryPowerWatts: battery.batteryInfo.powerWatts,
-            batteryPercentage: battery.batteryInfo.percentage
+            batteryInfo: battery.batteryInfo
         )
     }
 
@@ -391,7 +396,8 @@ struct PopoverView: View {
             fanMaxSpeeds: viewModel.fanMaxSpeeds,
             unifiedMinRPM: viewModel.effectiveUnifiedMinRPM,
             unifiedMaxRPM: viewModel.effectiveUnifiedMaxRPM,
-            statusMessage: viewModel.statusMessage,
+            phase: viewModel.controlPhase,
+            smartAssist: viewModel.smartAssist,
             applyDidFail: viewModel.applyDidFail
         )
     }
@@ -409,7 +415,6 @@ struct PopoverView: View {
         battery.startMonitoring()
         // Resume the full sensor scan only now that its data is on screen. / 中文：现在数据可见了才恢复全传感器扫描。
         viewModel.setSensorScanActive(true)
-        startHistoryTimer()
     }
 
     private func onDisappear() {
@@ -421,31 +426,6 @@ struct PopoverView: View {
         // Stop the ~30-IOKit-round-trip sensor scan while hidden; the fast / 中文：隐藏期间停掉约 30 次 IOKit 往返的传感器扫描；
         // tier (temps + fan RPM) keeps feeding the icon and auto control. / 中文：快档（温度 + 风扇转速）继续供菜单栏图标与自动控制。
         viewModel.setSensorScanActive(false)
-        historyTimer?.invalidate()
-        historyTimer = nil
-    }
-
-    private func startHistoryTimer() {
-        historyTimer?.invalidate()
-        let seed = viewModel.maxTemperature
-        tempHistory = Array(repeating: max(40, seed), count: 60)
-        let timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
-            Task { @MainActor in
-                let t = viewModel.maxTemperature
-                guard t > 0 else { return }
-                tempHistory.append(t)
-                if tempHistory.count > 60 {
-                    tempHistory.removeFirst(tempHistory.count - 60)
-                }
-            }
-        }
-        // Chart sampling at 1 Hz; ±0.2 s jitter is invisible in a 60 s window. / 中文：曲线按 1 Hz 采样；60 秒窗口里 ±0.2 秒抖动不可见。
-        timer.tolerance = 0.2
-        // `.common` keeps sampling alive while the run loop is in event-tracking
-        // mode. Without it, dragging a slider or scrolling the sensor list froze
-        // the curve and dropped every sample taken during the gesture.
-        RunLoop.current.add(timer, forMode: .common)
-        historyTimer = timer
     }
 
     private func installHelper() {

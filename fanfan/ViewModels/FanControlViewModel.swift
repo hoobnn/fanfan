@@ -16,6 +16,7 @@ import UserNotifications
 class FanControlViewModel: ObservableObject {
     // Temperature readings / 中文：温度读数
     @Published var cpuTemperature: Double?
+    @Published private(set) var cpuAverageTemperature: Double?
     @Published var gpuTemperature: Double?
     @Published private(set) var maxTemperature: Double = 0
     @Published var allSensors: [SensorReading] = []
@@ -25,6 +26,8 @@ class FanControlViewModel: ObservableObject {
     
     // Fan data / 中文：风扇数据
     @Published var fanSpeeds: [Int] = []
+    @Published private(set) var measuredRPM: [Int?] = []
+    @Published private(set) var temperatureHistory: [(Date, Double)] = []
     @Published var fanMinSpeeds: [Int] = []
     @Published var fanMaxSpeeds: [Int] = []
     @Published var numberOfFans: Int = 0
@@ -53,6 +56,8 @@ class FanControlViewModel: ObservableObject {
     @Published var launchAtLogin = false
     @Published var lastWriteSuccess = false
     @Published var applyDidFail = false
+    @Published private(set) var controlPhase: FanControlPhase = .system
+    @Published private(set) var smartAssist = false
     
     // Settings / 中文：设置
     @Published var statusBarDisplayMode: String = "temperature"
@@ -162,6 +167,11 @@ class FanControlViewModel: ObservableObject {
     
     private func setupBindings() {
         // System monitor bindings with removeDuplicates to prevent unnecessary UI refreshes / 中文：系统监控绑定使用 removeDuplicates，避免不必要的界面刷新。
+        systemMonitor.$cpuAverageTemperature
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .assign(to: &$cpuAverageTemperature)
+
         systemMonitor.$cpuTemperature
             .removeDuplicates(by: { Self.optionalEqual($0, $1) })
             .receive(on: DispatchQueue.main)
@@ -183,8 +193,7 @@ class FanControlViewModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .assign(to: &$allSensors)
 
-        // CPU / GPU rows come from the same fast-tier read as `cpuTemperature` / 中文：CPU / GPU 行与 `cpuTemperature` / `gpuTemperature`
-        // / `gpuTemperature`, so each section header equals the overview value. / 中文：来自同一次快速档读取，因此分组标题与概览数值相等。
+        // CPU / GPU section headers show the hottest reading in each group.
         Publishers.CombineLatest(systemMonitor.$dieSensors, $allSensors)
             .map { SensorSection.sections(from: $0 + $1) }
             .removeDuplicates()
@@ -202,6 +211,21 @@ class FanControlViewModel: ObservableObject {
             .removeDuplicates(by: { Self.optionalEqual($0, $1) })
             .receive(on: DispatchQueue.main)
             .assign(to: &$batterySensorTemperature)
+
+        systemMonitor.$measuredRPM.assign(to: &$measuredRPM)
+        systemMonitor.temperatureSamples
+            .sink { [weak self] sample in
+                guard let self else { return }
+                let (time, value) = sample
+                var history = self.temperatureHistory
+                if let last = history.last, !(0...10).contains(time.timeIntervalSince(last.0)) {
+                    history.removeAll()
+                }
+                history.removeAll { time.timeIntervalSince($0.0) > 60 }
+                if value > 0 { history.append(sample) }
+                self.temperatureHistory = history
+            }
+            .store(in: &cancellables)
 
         systemMonitor.$fanSpeeds
             .removeDuplicates()
@@ -283,6 +307,9 @@ class FanControlViewModel: ObservableObject {
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .assign(to: &$scheduleEntries)
+
+        fanController.$phase.removeDuplicates().assign(to: &$controlPhase)
+        fanController.$assistEnabled.removeDuplicates().assign(to: &$smartAssist)
 
         fanController.$statusMessage
             .removeDuplicates()
@@ -410,7 +437,7 @@ class FanControlViewModel: ObservableObject {
     @objc private func systemWillSleep() {
         wakeReapplyGeneration &+= 1
         print("FanControl: System going to sleep/lock - restoring system control")
-        fanController.restoreAutomaticControl()
+        fanController.resetToSystemControl()
     }
 
     @objc private func systemDidWake() {
@@ -526,6 +553,10 @@ class FanControlViewModel: ObservableObject {
         fanController.setAutoMaxSpeed(speed)
     }
     
+    func setSmartAssist(_ enabled: Bool) {
+        fanController.setSmartAssist(enabled)
+    }
+
     func setProtectionMaxFraction(_ fraction: Double) {
         fanController.setProtectionMaxFraction(fraction)
     }

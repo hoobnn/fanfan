@@ -39,8 +39,10 @@
 "settings.protection_max_desc" = "85°C를 넘으면 설정한 최고 속도를 넘어 하드웨어 최대치의 이 비율까지 올라갑니다(95°C에서 도달).";
 "settings.notifications" = "알림";
 "settings.notifications_desc" = "고온 발생 시 알림을 표시합니다";
-"settings.auto_mode_switching" = "자동 모드 전환";
-"settings.auto_mode_switching_desc" = "고온이 발생할 때마다 한 번 전환하며, 다시 수동으로 돌아갈 수 있습니다. 90°C에 도달하면 꺼져 있어도 전환됩니다.";
+"settings.smart_assist" = "스마트 지원";
+"settings.smart_assist_desc" = "자동 모드에서는 macOS가 팬을 제어하며 추가 냉각이 필요할 때만 FanFan이 제어합니다.";
+"settings.auto_mode_switching" = "고온 시 수동에서 자동으로 전환";
+"settings.auto_mode_switching_desc" = "경고 온도를 넘으면 한 번 전환합니다. 꺼져 있어도 90°C에 도달하면 전환합니다.";
 
 /* Display Mode Options */
 "settings.display_mode.none" = "없음";
@@ -148,6 +150,8 @@
 "sensors.fan" = "팬";
 "sensors.show_all" = "%d개 모두 보기";
 "sensors.show_less" = "간단히 보기";
+"metric.cpu_average" = "CPU 평균";
+"metric.cpu_average.help" = "사용 가능한 CPU 온도 센서의 평균값";
 "metric.hottest_core.help" = "가장 뜨거운 코어 온도";
 
 /* Temperature Status */
@@ -162,6 +166,12 @@
 "alert.high_temp.title" = "고온 알림";
 "alert.high_temp.subtitle" = "최고 온도: %.0f°C";
 "alert.high_temp.message" = "자동 팬 제어로 전환하거나 시스템을 확인하세요.";
+"controls.assist_curve" = "보조 제어 곡선";
+"controls.assist_curve_help" = "일반적으로 평활 온도가 6초간 70°C 이상이고 모든 팬에 가속이 필요할 때 제어합니다. 시작 온도는 곡선에 적용됩니다.";
+"controls.phase.system" = "macOS 제어 중";
+"controls.phase.takingOver" = "제어 전환 중…";
+"controls.phase.active" = "FanFan 제어 중";
+"controls.phase.releasing" = "macOS로 전환 중…";
 "controls.apply_failed" = "팬 설정을 적용하지 못했습니다. 도우미를 확인한 후 다시 시도하세요.";
 
 /* App */
@@ -170,8 +180,7 @@
 
 /* Hero Card: units kept in English for the monospace readout style */
 "hero.max_temp" = "최고 온도";
-"hero.unit.load" = "% load";
-"hero.unit.battery" = "% bat";
+"hero.battery_power" = "배터리 전력 %.1f W";
 
 /* Temperature Curve */
 "curve.title" = "온도 · 60초";

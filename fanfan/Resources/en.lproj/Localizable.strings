@@ -39,8 +39,10 @@
 "settings.protection_max_desc" = "Above 85°C the fan may exceed your max speed, up to this share of the hardware maximum (reached at 95°C).";
 "settings.notifications" = "Notifications";
 "settings.notifications_desc" = "Show alerts for high temperature events";
-"settings.auto_mode_switching" = "Auto Mode Switching";
-"settings.auto_mode_switching_desc" = "Switch once per high-temp event; you can return to manual. At 90°C, triggers even when off.";
+"settings.smart_assist" = "Smart Assist";
+"settings.smart_assist_desc" = "In Auto, macOS controls the fans until extra cooling is needed. FanFan hands back control once temperatures settle.";
+"settings.auto_mode_switching" = "Switch from Manual to Auto when hot";
+"settings.auto_mode_switching_desc" = "Switch once above the alert temperature. At 90°C this happens even when off.";
 
 /* Display Mode Options */
 "settings.display_mode.none" = "None";
@@ -148,6 +150,8 @@
 "sensors.fan" = "Fan";
 "sensors.show_all" = "Show all %d";
 "sensors.show_less" = "Show less";
+"metric.cpu_average" = "CPU Avg";
+"metric.cpu_average.help" = "Average temperature across available CPU sensors";
 "metric.hottest_core.help" = "Hottest core temperature";
 
 /* Temperature Status */
@@ -162,6 +166,12 @@
 "alert.high_temp.title" = "High Temperature Alert";
 "alert.high_temp.subtitle" = "Highest temperature: %.0f°C";
 "alert.high_temp.message" = "Consider switching to automatic fan control or check your system.";
+"controls.assist_curve" = "Assist curve";
+"controls.assist_curve_help" = "Normally, the smoothed temperature must reach 70°C for 6 seconds and every fan must need more speed. Ramp Start applies to the curve.";
+"controls.phase.system" = "macOS active";
+"controls.phase.takingOver" = "Taking over…";
+"controls.phase.active" = "FanFan active";
+"controls.phase.releasing" = "Releasing…";
 "controls.apply_failed" = "Could not apply the fan setting. Check the helper and try again.";
 
 /* App */
@@ -170,8 +180,7 @@
 
 /* Hero Card */
 "hero.max_temp" = "MAX TEMP";
-"hero.unit.load" = "% load";
-"hero.unit.battery" = "% bat";
+"hero.battery_power" = "Battery power %.1f W";
 
 /* Temperature Curve */
 "curve.title" = "TEMPERATURE · 60S";

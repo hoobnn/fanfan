@@ -8,10 +8,11 @@ final class SystemMonitor: ObservableObject {
     @Published var fanMinSpeeds = [1200, 1200]
     @Published var fanMaxSpeeds = [5779, 6241]
     @Published var fanSpeeds = [2300, 2500]
+    var fanDemand = [2300, 2500]
     var rawMaxTemperature: Double? = nil
     var controlCpuTemperature: Double? = nil
     var controlGpuTemperature: Double? = nil
-    func temperatureIsFresh() -> Bool { false }
+    func temperatureIsFresh() -> Bool { controlCpuTemperature != nil }
 }
 
 enum BatteryMonitor {
@@ -178,7 +179,33 @@ struct SystemRestoreRegression {
                 controller = nil
                 withExtendedLifetime(monitor) {}
             }
-            print("6 system-restore regressions passed")
+            UserDefaults.standard.reset()
+            SMCDaemonClient.reset()
+            let monitor = SystemMonitor()
+            monitor.controlCpuTemperature = 50
+            let controller = FanController(systemMonitor: monitor)
+            controller.mode = .automatic
+            try await waitFor("automatic control did not start") { controller.isControlEnabled }
+            let writes = SMCDaemonClient.speedWrites
+            try check(controller.phase == .active, "missing active status after acknowledged SET")
+            controller.setSmartAssist(true)
+            try check(controller.assistEnabled && controller.phase == .releasing, "missing handoff feedback")
+            try await waitFor("assist did not request AUTO") { controller.applyDidFail }
+            try check(controller.phase != .system, "failed AUTO must not show system control")
+            try check(SMCDaemonClient.autoCalls == 2, "assist must release both fans")
+            SMCDaemonClient.recover()
+            try await waitFor("assist failed to retry AUTO", timeout: 5) {
+                !controller.applyDidFail && SMCDaemonClient.autoCalls == 4
+            }
+            try check(SMCDaemonClient.speedWrites == writes, "assist wrote during system control")
+            try check(controller.phase == .system, "missing system status after recovery")
+            controller.setSmartAssist(false)
+            try check(!controller.assistEnabled && controller.phase == .takingOver, "missing takeover feedback")
+            try await waitFor("disabling assist did not resume automatic control") {
+                controller.isControlEnabled && SMCDaemonClient.speedWrites > writes
+            }
+            withExtendedLifetime(monitor) {}
+            print("7 system-restore regressions passed")
         } catch {
             print("FAIL: \(error)")
             exit(1)

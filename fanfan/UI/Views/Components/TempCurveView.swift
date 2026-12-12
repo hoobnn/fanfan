@@ -10,11 +10,11 @@ import SwiftUI
 
 struct TempCurveView: View {
     /// History of max-temperature readings, oldest first. Typically 60 samples. / 中文：历史记录 of max-温度 读取ings, oldest first. Typically 60 采样s.
-    var samples: [Double]
+    var samples: [(Date, Double)]
     var minValue: Double = 30
     var maxValue: Double = 100
     /// Optional reference threshold drawn as a dashed guide (e.g. warm cutoff). / 中文：Optional reference 阈值 drawn as a dashed guide (e.g. warm cutoff).
-    var reference: Double? = 78
+    var reference: Double? = nil
     var accent: Color
 
     @Environment(\.colorScheme) private var scheme
@@ -78,11 +78,10 @@ struct TempCurveView: View {
     }
 
     private func points(in size: CGSize) -> [CGPoint] {
-        guard samples.count > 1 else { return [] }
-        let n = CGFloat(samples.count - 1)
-        return samples.enumerated().map { i, v in
-            CGPoint(x: CGFloat(i) / n * size.width,
-                    y: yFor(v, height: size.height))
+        guard let end = samples.last?.0 else { return [] }
+        return samples.map { time, value in
+            let fraction = 1 - end.timeIntervalSince(time) / 60
+            return CGPoint(x: CGFloat(fraction) * size.width, y: yFor(value, height: size.height))
         }
     }
 
@@ -102,10 +101,10 @@ struct TempCurveView: View {
     }
 
     private func areaPath(_ pts: [CGPoint], in size: CGSize) -> Path? {
-        guard let line = linePath(pts), let last = pts.last else { return nil }
+        guard let line = linePath(pts), let first = pts.first, let last = pts.last else { return nil }
         var p = line
         p.addLine(to: CGPoint(x: last.x, y: size.height))
-        p.addLine(to: CGPoint(x: 0, y: size.height))
+        p.addLine(to: CGPoint(x: first.x, y: size.height))
         p.closeSubpath()
         return p
     }

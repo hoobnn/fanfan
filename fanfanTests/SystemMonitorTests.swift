@@ -85,6 +85,12 @@ final class SystemMonitorTests: XCTestCase {
         }
     }
 
+    func testCpuAverageUsesAllAvailableReadingsWithoutFallingBackToPeak() {
+        XCTAssertEqual(SystemMonitor.cpuAverage(from: ["TC0P": 50, "Tp09": 70]), 60)
+        XCTAssertEqual(SystemMonitor.cpuAverage(from: ["TC0P": 50]), 50)
+        XCTAssertNil(SystemMonitor.cpuAverage(from: [:]))
+    }
+
     func testDisplayFilterRejectsASingleReadSpikeAndResetsHistory() {
         var filter = TemperatureDisplayFilter(medianWindow: 3)
         _ = filter.update(["cpu": 70.0])

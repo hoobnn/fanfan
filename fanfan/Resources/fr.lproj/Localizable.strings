@@ -39,8 +39,10 @@
 "settings.protection_max_desc" = "Au-delà de 85 °C, le ventilateur peut dépasser votre vitesse max, jusqu’à cette part du maximum matériel (atteinte à 95 °C).";
 "settings.notifications" = "Notifications";
 "settings.notifications_desc" = "Alerter en cas de température élevée";
-"settings.auto_mode_switching" = "Bascule automatique";
-"settings.auto_mode_switching_desc" = "Bascule une fois par épisode de surchauffe ; vous pouvez revenir en manuel. À 90 °C, se déclenche même désactivé.";
+"settings.smart_assist" = "Aide intelligente";
+"settings.smart_assist_desc" = "En mode automatique, macOS règle les ventilateurs. FanFan intervient uniquement si un refroidissement supplémentaire est nécessaire.";
+"settings.auto_mode_switching" = "Quitter le mode manuel en cas de surchauffe";
+"settings.auto_mode_switching_desc" = "Passe en automatique une fois le seuil dépassé. À 90 °C, le changement a lieu même si cette option est désactivée.";
 
 /* Display Mode Options */
 "settings.display_mode.none" = "Aucun";
@@ -148,6 +150,8 @@
 "sensors.fan" = "Ventilateur";
 "sensors.show_all" = "Tout afficher (%d)";
 "sensors.show_less" = "Afficher moins";
+"metric.cpu_average" = "CPU moy.";
+"metric.cpu_average.help" = "Moyenne des températures des capteurs CPU disponibles";
 "metric.hottest_core.help" = "Température du cœur le plus chaud";
 
 /* Temperature Status */
@@ -162,6 +166,12 @@
 "alert.high_temp.title" = "Alerte de température élevée";
 "alert.high_temp.subtitle" = "Température maximale : %.0f°C";
 "alert.high_temp.message" = "Passez au contrôle automatique des ventilateurs ou vérifiez votre système.";
+"controls.assist_curve" = "Courbe d’assistance";
+"controls.assist_curve_help" = "En général, la température lissée doit atteindre 70 °C pendant 6 secondes et tous les ventilateurs doivent accélérer. Le seuil règle la courbe.";
+"controls.phase.system" = "Géré par macOS";
+"controls.phase.takingOver" = "Activation…";
+"controls.phase.active" = "Géré par FanFan";
+"controls.phase.releasing" = "Vers macOS…";
 "controls.apply_failed" = "Impossible d’appliquer le réglage du ventilateur. Vérifiez l’assistant et réessayez.";
 
 /* App */
@@ -170,8 +180,7 @@
 
 /* Hero Card: units stay English to match the monospace readout style */
 "hero.max_temp" = "TEMP MAX";
-"hero.unit.load" = "% load";
-"hero.unit.battery" = "% bat";
+"hero.battery_power" = "Puissance de la batterie %.1f W";
 
 /* Temperature Curve */
 "curve.title" = "TEMPÉRATURE · 60 S";

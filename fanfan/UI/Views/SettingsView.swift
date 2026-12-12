@@ -60,6 +60,7 @@ struct SettingsView: View {
     @ObservedObject var viewModel: FanControlViewModel
     @ObservedObject var updater: AppUpdater
 
+    @Environment(\.colorScheme) private var scheme
     @AppStorage("launchAtLogin")          private var launchAtLogin = false
     @AppStorage("statusBarDisplayMode")   private var statusBarDisplayMode = "temperature"
     @AppStorage(StatusBarAnimationSettings.userDefaultsKey)
@@ -252,6 +253,13 @@ struct SettingsView: View {
                     }
             } label: {
                 rowLabel("settings.protection_max")
+            }
+
+            if viewModel.numberOfFans > 0 {
+                Toggle(isOn: Binding(get: { viewModel.smartAssist }, set: viewModel.setSmartAssist)) {
+                    rowLabel("settings.smart_assist")
+                }
+                .tint(Theme.sliderTint(scheme))
             }
 
             Toggle(isOn: $autoSwitchMode) {

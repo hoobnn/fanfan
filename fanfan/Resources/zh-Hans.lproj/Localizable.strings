@@ -39,8 +39,10 @@
 "settings.protection_max_desc" = "超过 85°C 时风扇可突破你设的最高转速，最多到硬件上限的这个比例（95°C 时达到）";
 "settings.notifications" = "通知";
 "settings.notifications_desc" = "显示高温事件警报";
-"settings.auto_mode_switching" = "自动模式切换";
-"settings.auto_mode_switching_desc" = "每次高温触发一次，可再切回手动；达到 90°C 时，关闭此项也会触发";
+"settings.smart_assist" = "智能辅助";
+"settings.smart_assist_desc" = "仅用于自动模式。平时由系统调速，需要加强散热时由 FanFan 接管。";
+"settings.auto_mode_switching" = "手动模式过热时切回自动";
+"settings.auto_mode_switching_desc" = "超过警报温度时切换一次。即使关闭，达到 90°C 也会切换。";
 
 /* 显示模式选项 */
 "settings.display_mode.none" = "无";
@@ -148,6 +150,8 @@
 "sensors.fan" = "风扇";
 "sensors.show_all" = "显示全部 %d 个";
 "sensors.show_less" = "收起";
+"metric.cpu_average" = "CPU 平均";
+"metric.cpu_average.help" = "可用 CPU 温度传感器读数的平均值";
 "metric.hottest_core.help" = "最热核心温度";
 
 /* 温度状态 */
@@ -162,6 +166,12 @@
 "alert.high_temp.title" = "高温警报";
 "alert.high_temp.subtitle" = "最高温度：%.0f°C";
 "alert.high_temp.message" = "考虑切换到自动风扇控制或检查您的系统。";
+"controls.assist_curve" = "接管后使用的曲线";
+"controls.assist_curve_help" = "通常需平滑温度达到 70°C 并持续 6 秒，且每只风扇都需要提速。起转温度只影响接管后的曲线。";
+"controls.phase.system" = "系统调速中";
+"controls.phase.takingOver" = "正在接管…";
+"controls.phase.active" = "FanFan 调速中";
+"controls.phase.releasing" = "正在交还系统…";
 "controls.apply_failed" = "风扇设置未能生效，请检查辅助程序后重试。";
 
 /* 应用 */
@@ -170,8 +180,7 @@
 
 /* 主卡片：单位保留英文，更符合 monospace 数显风格 */
 "hero.max_temp" = "最高温度";
-"hero.unit.load" = "% load";
-"hero.unit.battery" = "% bat";
+"hero.battery_power" = "电池充放电功率 %.1f W";
 
 /* 温度曲线 */
 "curve.title" = "温度 · 60 秒";
