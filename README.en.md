@@ -34,6 +34,8 @@ FanFan is a free, open-source (MIT) Mac fan control and temperature monitoring a
 - Fan RPM plus CPU, GPU, SSD and battery temperatures, depending on which sensors your Mac has. The popover shows the last 60 seconds as a chart, and the Sensors tab lists every reading.
 - Three fan modes: a fixed RPM, automatic control based on temperature, or the Mac's own firmware control. On Macs with two fans you can set each one separately.
 - Automatic mode follows each strategy's temperature-to-speed curve. Power Saving, Balanced and Performance are built in; in Settings › Strategy you can drag points to reshape a curve (its ends stay at 40°C and 100°C; only their speed changes), and create or rename strategies of your own. The popover adjusts the ramp-start temperature and maximum speed directly. Speed changes are smoothed (fast up, slow down) to avoid constant surging.
+- **Smart Assist**: optional in Automatic mode—lets macOS manage the fans under light load, steps in when extra cooling is needed, and hands control back once temperatures settle. The menu bar popover shows which controller is active.
+- **Monitoring & CSV export**: in Settings › Monitoring, record temperature, measured RPM and target RPM every 2 seconds and export as CSV to compare actual fan response against your curve.
 - Schedule: switch the fan mode and strategy at set times, every day, on weekdays or on weekends, for example a quieter strategy at night.
 - The menu bar item can show temperature, power draw, fan speed as a percentage, or just the icon.
 - A notification when the temperature passes a limit you set, with an option to switch to automatic mode at the same time. Above 85°C, thermal protection lets the fans exceed your maximum speed, up to a limit you can set.
@@ -64,11 +66,11 @@ Requires macOS 26 or later (Apple Silicon or Intel). On first launch, click **In
 
 ### Update
 
-fanfan checks for updates on its own (via [Sparkle](https://sparkle-project.org); updates are verified with an EdDSA signature), or click **Check** in Settings › About. The helper switches to the new version by itself after an update, with no need to allow it again. If you installed with Homebrew, `brew upgrade --cask fanfan` works too.
+FanFan checks for updates on its own (via [Sparkle](https://sparkle-project.org); updates are verified with an EdDSA signature), or click **Check** in Settings › About. The helper switches to the new version by itself after an update, with no need to allow it again. If you installed with Homebrew, `brew upgrade --cask fanfan` works too.
 
 ### Uninstall
 
-`brew uninstall --cask fanfan` removes the app and the helper; add `--zap` to remove preferences too. If you installed it manually, quit fanfan and delete it from Applications. The helper lives inside the app bundle and stops with it. If a fanfan entry is still listed under Login Items & Extensions, remove it there.
+`brew uninstall --cask fanfan` removes the app and the helper; add `--zap` to remove preferences too. If you installed it manually, quit FanFan and delete it from Applications. The helper lives inside the app bundle and stops with it. If a FanFan entry is still listed under Login Items & Extensions, remove it there.
 
 ## FAQ
 
